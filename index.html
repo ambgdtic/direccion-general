@@ -552,7 +552,7 @@ window.App = (() => {
 
       document.getElementById('nombre-usuario').textContent = estado.usuario.nombre || estado.usuario.email;
       document.getElementById('rol-usuario').textContent = estado.usuario.rol_nombre || estado.usuario.rol;
-      document.getElementById('version-app').textContent = (sesion.sistema && sesion.sistema.version) ? ('v' + sesion.sistema.version) : 'v1.0.0-beta';
+      document.getElementById('version-app').textContent = (sesion.sistema && sesion.sistema.version) ? ('v' + sesion.sistema.version) : 'v1.0.11-beta';
 
       const badge = document.getElementById('badge-admin-nav');
       if (badge) {
