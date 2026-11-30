@@ -552,7 +552,7 @@ window.App = (() => {
 
       document.getElementById('nombre-usuario').textContent = estado.usuario.nombre || estado.usuario.email;
       document.getElementById('rol-usuario').textContent = estado.usuario.rol_nombre || estado.usuario.rol;
-      document.getElementById('version-app').textContent = (sesion.sistema && sesion.sistema.version) ? ('v' + sesion.sistema.version) : 'v1.0.11-beta';
+      document.getElementById('version-app').textContent = (sesion.sistema && sesion.sistema.version) ? ('v' + sesion.sistema.version) : 'v1.0.12-beta';
 
       const badge = document.getElementById('badge-admin-nav');
       if (badge) {
@@ -2169,6 +2169,7 @@ window.ModuloBienes = (() => {
 ;
 /**
  * Vista: Administración del Módulo Dirección General (Usuarios, Solicitudes, Entorno Pruebas, Puente Administración y Auditoría)
+ * Versión: 1.0.12-beta
  * © 2026 Soluciones AFFINITY. Todos los derechos reservados.
  */
 window.ModuloAdmin = (() => {
@@ -2191,31 +2192,57 @@ window.ModuloAdmin = (() => {
 
   function renderizar(cont, d) {
     const c = (d.cfg && d.cfg.config) || {};
+    const pendientes = (d.solicitudes || []).filter((s) => s.estado === 'PENDIENTE');
+
+    const badge = document.getElementById('badge-admin-nav');
+    if (badge) {
+      badge.textContent = String(pendientes.length);
+      badge.classList.toggle('oculto', pendientes.length <= 0);
+    }
+
+    const filasSol = pendientes.map((s) => `
+      <tr>
+        <td><strong>${App.escapar(s.nombre || s.email)}</strong><br><small class="mono">${App.escapar(s.email)}</small></td>
+        <td>${App.escapar(String(s.solicitado_en || '').slice(0, 19).replace('T', ' '))}<br><small class="texto-suave">Intentos: ${s.intentos || 1}</small></td>
+        <td>${s.error_notificacion ? `<span class="etiqueta etiqueta-amarilla" title="${App.escapar(s.error_notificacion)}">Aviso pendiente</span>` : (s.notificado_en ? '<span class="etiqueta etiqueta-verde">Correo enviado</span>' : '<span class="etiqueta">Registrada</span>')}</td>
+        <td style="white-space:nowrap;">
+          <select id="rol-sol-${App.escapar(s.id)}" class="campo" style="width:auto;display:inline-block;padding:4px 8px;font-size:12px;margin-right:6px;">
+            <option value="DIRECCION_GENERAL">Director(a) General</option>
+            <option value="COORDINADOR">Coordinador / Supervisor</option>
+            <option value="PROMOTOR" selected>Promotor / Ejecutor</option>
+            <option value="CONSULTA">Consulta / Invitado</option>
+            <option value="SUPERADMIN">Super Admin</option>
+          </select>
+          <button class="boton boton-primario boton-pequeno" onclick="ModuloAdmin.aprobarSolicitud('${App.escapar(s.id)}')">Aprobar</button>
+          <button class="boton boton-secundario boton-pequeno" onclick="ModuloAdmin.rechazarSolicitud('${App.escapar(s.id)}')">Rechazar</button>
+        </td>
+      </tr>
+    `).join('') || '<tr><td colspan="4" class="texto-suave" style="text-align:center">No hay solicitudes de acceso pendientes</td></tr>';
+
     const filasUsuarios = (d.usuarios || []).map((u) => `
       <tr>
         <td><strong>${App.escapar(u.nombre)}</strong><br><small class="mono">${App.escapar(u.email)}</small></td>
         <td><span class="etiqueta">${App.escapar(u.rol)}</span></td>
         <td>${App.escapar(u.cargo || '-')}</td>
+        <td>${App.escapar(String(u.ultimo_acceso || 'Nunca').slice(0, 19).replace('T', ' '))}</td>
         <td>${u.activo ? '<span class="etiqueta etiqueta-verde">Activo</span>' : '<span class="etiqueta etiqueta-roja">Inactivo</span>'}</td>
       </tr>
     `).join('');
 
-    const filasSol = (d.solicitudes || []).filter((s) => s.estado === 'PENDIENTE').map((s) => `
+    const filasAud = (d.auditoria || []).slice(0, 20).map((a) => `
       <tr>
-        <td><strong>${App.escapar(s.nombre)}</strong> (${App.escapar(s.email)})</td>
-        <td>${App.escapar(s.solicitado_en)}</td>
-        <td>
-          <button class="boton boton-primario boton-pequeno" onclick="ModuloAdmin.aprobarSolicitud('${App.escapar(s.id)}','PROMOTOR')">Aprobar Promotor</button>
-          <button class="boton boton-secundario boton-pequeno" onclick="ModuloAdmin.aprobarSolicitud('${App.escapar(s.id)}','COORDINADOR')">Aprobar Coordinador</button>
-        </td>
+        <td class="mono">${App.escapar(String(a.fecha_hora || '').slice(0, 19).replace('T', ' '))}</td>
+        <td>${App.escapar(a.usuario)}</td>
+        <td><span class="etiqueta">${App.escapar(a.modulo)}</span></td>
+        <td><strong>${App.escapar(a.accion)}</strong></td>
       </tr>
-    `).join('') || '<tr><td colspan="3" class="texto-suave" style="text-align:center">No hay solicitudes de acceso pendientes</td></tr>';
+    `).join('') || '<tr><td colspan="4" class="texto-suave" style="text-align:center">Sin eventos recientes</td></tr>';
 
     cont.innerHTML = `
       <div class="encabezado-vista">
         <div>
           <h1>Administración · Dirección General</h1>
-          <p class="texto-suave">Control de usuarios, solicitudes de acceso, enlace en vivo con Beneficiarios de Administración, entorno de pruebas y respaldo.</p>
+          <p class="texto-suave">Solicitudes de acceso, gestión de usuarios, enlace en vivo con Administración, entorno de pruebas y auditoría.</p>
         </div>
         <div class="acciones-vista">
           <button class="boton boton-secundario" onclick="ModuloAdmin.respaldar()">Crear Respaldo en Drive</button>
@@ -2223,46 +2250,88 @@ window.ModuloAdmin = (() => {
         </div>
       </div>
 
-      <div class="tarjeta" style="margin-bottom:16px;">
-        <h3>Puente en Tiempo Real con Beneficiarios de Administración</h3>
-        <p class="texto-suave">Si el libro <code>ERP Guanipa - Base de Datos</code> está en el mismo Google Drive, se detecta automáticamente. También puede indicar su ID explícito:</p>
-        <div style="display:flex;gap:10px;">
-          <input id="cfg-id-libro-adm" class="campo" value="${App.escapar(c.id_libro_administracion || '')}" placeholder="ID opcional de Google Sheet de Administración (vacío = detección automática)">
-          <button class="boton boton-primario" onclick="ModuloAdmin.guardarIdLibroAdm()">Guardar Conexión</button>
+      <div class="tarjeta" style="margin-bottom:16px;border-left:4px solid #1f5f4a;">
+        <h3>Solicitudes de Acceso Pendientes (${pendientes.length})</h3>
+        <div class="tabla-contenedor">
+          <table class="tabla">
+            <thead><tr><th>Solicitante</th><th>Fecha / Intentos</th><th>Notificación</th><th>Asignar Rol y Resolver</th></tr></thead>
+            <tbody>${filasSol}</tbody>
+          </table>
         </div>
       </div>
 
       <div class="tarjeta" style="margin-bottom:16px;">
-        <h3>Solicitudes de Acceso Pendientes</h3>
+        <h3>Usuarios Autorizados en Dirección General (${(d.usuarios || []).length})</h3>
         <div class="tabla-contenedor">
-          <table class="tabla"><thead><tr><th>Solicitante</th><th>Fecha</th><th>Acción</th></tr></thead><tbody>${filasSol}</tbody></table>
+          <table class="tabla">
+            <thead><tr><th>Nombre y Correo</th><th>Rol</th><th>Cargo</th><th>Último Acceso</th><th>Estado</th></tr></thead>
+            <tbody>${filasUsuarios}</tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="tarjeta" style="margin-bottom:16px;">
+        <h3>Puente en Tiempo Real con Beneficiarios de Administración y Correo de Alertas</h3>
+        <div style="display:grid;grid-template-columns:1fr 1fr auto;gap:10px;align-items:end;">
+          <div>
+            <label class="etiqueta-campo">ID opcional del Google Sheet de Administración (vacío = detección automática)</label>
+            <input id="cfg-id-libro-adm" class="campo" value="${App.escapar(c.id_libro_administracion || '')}" placeholder="Detección automática en Drive">
+          </div>
+          <div>
+            <label class="etiqueta-campo">Correo para notificaciones de acceso</label>
+            <input id="cfg-correo-sol" class="campo" value="${App.escapar(c.correo_solicitudes || 'ambg.dtic@gmail.com')}" placeholder="ambg.dtic@gmail.com">
+          </div>
+          <button class="boton boton-primario" onclick="ModuloAdmin.guardarConexiones()">Guardar</button>
         </div>
       </div>
 
       <div class="tarjeta">
-        <h3>Usuarios Autorizados en Dirección General</h3>
+        <h3>Bitácora Reciente de Auditoría</h3>
         <div class="tabla-contenedor">
-          <table class="tabla"><thead><tr><th>Nombre y Correo</th><th>Rol</th><th>Cargo</th><th>Estado</th></tr></thead><tbody>${filasUsuarios}</tbody></table>
+          <table class="tabla"><thead><tr><th>Fecha / Hora</th><th>Usuario</th><th>Módulo</th><th>Acción</th></tr></thead><tbody>${filasAud}</tbody></table>
         </div>
       </div>
     `;
   }
 
-  async function guardarIdLibroAdm() {
-    const val = document.getElementById('cfg-id-libro-adm').value;
-    await App.api('admin.guardarConfig', { cambios: { id_libro_administracion: val } });
-    App.aviso('Configuración de conexión con Administración guardada', 'exito');
+  async function guardarConexiones() {
+    await App.api('admin.guardarConfig', {
+      cambios: {
+        id_libro_administracion: document.getElementById('cfg-id-libro-adm').value.trim(),
+        correo_solicitudes: document.getElementById('cfg-correo-sol').value.trim()
+      }
+    });
+    App.aviso('Configuración guardada correctamente', 'exito');
   }
 
-  async function aprobarSolicitud(id, rol) {
+  async function aprobarSolicitud(id) {
+    const sel = document.getElementById('rol-sol-' + id);
+    const rol = sel ? sel.value : 'PROMOTOR';
     await App.api('admin.resolverSolicitud', { id, aprobar: true, rol });
-    App.aviso('Acceso aprobado', 'exito');
+    App.aviso('Solicitud aprobada y usuario activado con rol ' + rol, 'exito');
     mostrar();
+  }
+
+  function rechazarSolicitud(id) {
+    App.abrirModal('Rechazar Solicitud de Acceso', '<label class="etiqueta-campo">Motivo del rechazo *</label><input id="motivo-rechazo-sol" class="campo" placeholder="Ej. Cuenta personal no autorizada">', [
+      { texto: 'Cancelar', clase: 'boton-secundario', accion: App.cerrarModal },
+      {
+        texto: 'Confirmar Rechazo',
+        clase: 'boton-primario',
+        accion: async () => {
+          const motivo = document.getElementById('motivo-rechazo-sol').value;
+          await App.api('admin.resolverSolicitud', { id, aprobar: false, motivo });
+          App.cerrarModal();
+          App.aviso('Solicitud rechazada', 'exito');
+          mostrar();
+        }
+      }
+    ]);
   }
 
   async function respaldar() {
     const r = await App.api('admin.respaldar', {});
-    App.aviso('Respaldo creado: ' + r.archivo_nombre, 'exito');
+    App.aviso('Respaldo creado en Drive: ' + r.archivo_nombre, 'exito');
   }
 
   function abrirModalUsuario() {
@@ -2304,7 +2373,7 @@ window.ModuloAdmin = (() => {
     ]);
   }
 
-  return { mostrar, guardarIdLibroAdm, aprobarSolicitud, respaldar, abrirModalUsuario };
+  return { mostrar, guardarConexiones, aprobarSolicitud, rechazarSolicitud, respaldar, abrirModalUsuario };
 })();
 
 </script>
